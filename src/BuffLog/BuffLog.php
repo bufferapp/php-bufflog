@@ -5,6 +5,14 @@ use Monolog\Logger as Logger;
 use Monolog\Handler\StreamHandler;
 use Monolog\Level as LogLevel;
 
+/**
+ * @method static void debug(string $message, array $context = [])
+ * @method static void info(string $message, array $context = [])
+ * @method static void notice(string $message, array $context = [])
+ * @method static void warning(string $message, array $context = [])
+ * @method static void error(string $message, array $context = [])
+ * @method static void critical(string $message, array $context = [])
+ */
 class BuffLog {
 
     protected   static $instance;
@@ -15,9 +23,6 @@ class BuffLog {
 
     // verbosity can be changed with setting this env var
     public      static $logLevelEnvVar = "LOG_LEVEL";
-
-    // Global Tracer comes with the datadog tracing extension
-    private     static $hasGlobalTracer = false;
 
     // we can use strtolower(Logger::getLevels()) instead
     private     static $logOutputMethods = ['debug', 'info', 'notice', 'warning', 'error', 'critical'];
@@ -41,13 +46,11 @@ class BuffLog {
 	protected static function configureInstance()
 	{
 
-        if (class_exists("\DDTrace\GlobalTracer")) {
-            self::$hasGlobalTracer = true;
-        } else {
+        if (!self::hasTraceFunctions()) {
             // local envs don't need tracing
             if (getenv("ENVIRONMENT") !== "local") {
                 echo json_encode([
-                        "message" => "Can't find \DDTrace\GlobalTracer class. Did you install the Datadog APM tracer extension? It will allow you to have logs enriched with traces making troubleshooting easier. If you run a cli mode service (such as a worker), did you set the DD_TRACE_CLI_ENABLED env variable?",
+                        "message" => "Can't find the DDTrace functions. Did you install the Datadog APM tracer extension? It will allow you to have logs enriched with traces making troubleshooting easier. If you run a cli mode service (such as a worker), did you set the DD_TRACE_CLI_ENABLED env variable?",
                         "level" => 300,
                         "level_name" => "WARNING",
                         "context" => ["bufflog_error" => "no_tracer"]
@@ -87,17 +90,13 @@ class BuffLog {
             //     'profileID' => $user->getProfileID()
             // );
 
-            if (self::$hasGlobalTracer) {
+            if (self::hasTraceFunctions()) {
                 try {
-                    // Add traces information to be able to correlate logs with APM
-                    $ddTraceSpan = \DDTrace\GlobalTracer::get()->getActiveSpan();
-                    if ($ddTraceSpan !== null) {
-                        $record['context']['dd'] = [
-                            "trace_id" => $ddTraceSpan->getTraceId(),
-                            "span_id"  => $ddTraceSpan->getSpanId()
-                        ];
-                    }
-
+                    // Monolog 3 records only accept changes to extra, not to context.
+                    $record->extra['dd'] = [
+                        "trace_id" => \DDTrace\logs_correlation_trace_id(),
+                        "span_id"  => \dd_trace_peek_span_id()
+                    ];
                 } catch (\Throwable $e) {
                     // Trace enrichment is optional: a tracer fault must not stop the log call.
                 }
@@ -107,6 +106,14 @@ class BuffLog {
 
         self::$instance = $logger;
 	}
+
+    /**
+     * Tells whether the dd-trace extension provides the trace id functions.
+     */
+    private static function hasTraceFunctions(): bool
+    {
+        return function_exists('\DDTrace\logs_correlation_trace_id') && function_exists('dd_trace_peek_span_id');
+    }
 
     // This will be called when a static method in the class doesn't exists
     public static function __callStatic($methodName, $args)
