@@ -91,13 +91,15 @@ class BuffLog {
                 try {
                     // Add traces information to be able to correlate logs with APM
                     $ddTraceSpan = \DDTrace\GlobalTracer::get()->getActiveSpan();
-                    $record['context']['dd'] = [
-                        "trace_id" => $ddTraceSpan->getTraceId(),
-                        "span_id"  => $ddTraceSpan->getSpanId()
-                    ];
+                    if ($ddTraceSpan !== null) {
+                        $record['context']['dd'] = [
+                            "trace_id" => $ddTraceSpan->getTraceId(),
+                            "span_id"  => $ddTraceSpan->getSpanId()
+                        ];
+                    }
 
-                } catch (\Exception $e) {
-                    // no-op
+                } catch (\Throwable $e) {
+                    // Trace enrichment is optional: a tracer fault must not stop the log call.
                 }
             }
             return $record;
