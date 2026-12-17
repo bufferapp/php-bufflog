@@ -6,12 +6,12 @@ use Monolog\Handler\StreamHandler;
 use Monolog\Level as LogLevel;
 
 /**
- * @method static debug(string $message, array $context = [])
- * @method static info(string $message, array $context = [])
- * @method static notice(string $message, array $context = [])
- * @method static warning(string $message, array $context = [])
- * @method static error(string $message, array $context = [])
- * @method static critical(string $message, array $context = [])
+ * @method static mixed debug(string $message, array $context = [])
+ * @method static mixed info(string $message, array $context = [])
+ * @method static mixed notice(string $message, array $context = [])
+ * @method static mixed warning(string $message, array $context = [])
+ * @method static mixed error(string $message, array $context = [])
+ * @method static mixed critical(string $message, array $context = [])
  */
 class BuffLog {
 
