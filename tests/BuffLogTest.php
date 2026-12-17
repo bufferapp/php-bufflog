@@ -4,23 +4,27 @@ namespace Buffer\BuffLog\Tests;
 use Buffer\BuffLog\BuffLog;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use PHPUnit\Framework\TestCase;
 
+// Each test runs in its own process: the fake dd-trace functions, once defined, cannot be removed.
 class BuffLogTest extends TestCase
 {
     private TestHandler $handler;
 
     protected function setUp(): void
     {
+        putenv('ENVIRONMENT=local');
         $this->handler = new TestHandler();
         BuffLog::getLogger()->setHandlers([$this->handler]);
     }
 
-    public function testLogsWithoutTraceIdsWhenNoSpanIsActive(): void
+    #[RunInSeparateProcess]
+    public function testWritesTraceIdsToExtraWhenTheExtensionIsLoaded(): void
     {
-        $tracer = $this->createMock(\DDTrace\Contracts\Tracer::class);
-        $tracer->expects($this->once())->method('getActiveSpan')->willReturn(null);
-        \DDTrace\GlobalTracer::set($tracer);
+        require __DIR__ . '/Fakes/DDTraceFunctions.php';
+        \DDTraceFake::$traceId = '123';
+        \DDTraceFake::$spanId = '456';
 
         BuffLog::error('boom', ['k' => 'v']);
 
@@ -29,13 +33,14 @@ class BuffLogTest extends TestCase
         $this->assertSame('boom', $records[0]->message);
         $this->assertSame(Level::Error, $records[0]->level);
         $this->assertSame(['k' => 'v'], $records[0]->context);
+        $this->assertSame(['dd' => ['trace_id' => '123', 'span_id' => '456']], $records[0]->extra);
     }
 
-    public function testLogsWhenTheTracerThrowsAnError(): void
+    #[RunInSeparateProcess]
+    public function testWritesTheRecordWhenTheTraceFunctionThrows(): void
     {
-        $tracer = $this->createMock(\DDTrace\Contracts\Tracer::class);
-        $tracer->expects($this->once())->method('getActiveSpan')->willThrowException(new \Error('tracer down'));
-        \DDTrace\GlobalTracer::set($tracer);
+        require __DIR__ . '/Fakes/DDTraceFunctions.php';
+        \DDTraceFake::$error = new \Error('tracer down');
 
         BuffLog::error('boom', ['k' => 'v']);
 
@@ -43,22 +48,18 @@ class BuffLogTest extends TestCase
         $this->assertCount(1, $records);
         $this->assertSame('boom', $records[0]->message);
         $this->assertSame(['k' => 'v'], $records[0]->context);
+        $this->assertSame([], $records[0]->extra);
     }
 
-    public function testLogsWhenASpanIsActive(): void
+    #[RunInSeparateProcess]
+    public function testWritesTheRecordWithoutTraceIdsWhenTheExtensionIsMissing(): void
     {
-        $span = $this->createMock(\DDTrace\Contracts\Span::class);
-        $span->expects($this->once())->method('getTraceId')->willReturn('123');
-        $span->method('getSpanId')->willReturn('456');
-        $tracer = $this->createMock(\DDTrace\Contracts\Tracer::class);
-        $tracer->expects($this->once())->method('getActiveSpan')->willReturn($span);
-        \DDTrace\GlobalTracer::set($tracer);
-
         BuffLog::error('boom', ['k' => 'v']);
 
         $records = $this->handler->getRecords();
         $this->assertCount(1, $records);
         $this->assertSame('boom', $records[0]->message);
-        $this->assertSame('v', $records[0]->context['k']);
+        $this->assertSame(['k' => 'v'], $records[0]->context);
+        $this->assertSame([], $records[0]->extra);
     }
 }
