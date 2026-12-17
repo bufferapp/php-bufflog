@@ -19,7 +19,7 @@ class BuffLogTest extends TestCase
     public function testLogsWithoutTraceIdsWhenNoSpanIsActive(): void
     {
         $tracer = $this->createMock(\DDTrace\Contracts\Tracer::class);
-        $tracer->method('getActiveSpan')->willReturn(null);
+        $tracer->expects($this->once())->method('getActiveSpan')->willReturn(null);
         \DDTrace\GlobalTracer::set($tracer);
 
         BuffLog::error('boom', ['k' => 'v']);
@@ -34,7 +34,7 @@ class BuffLogTest extends TestCase
     public function testLogsWhenTheTracerThrowsAnError(): void
     {
         $tracer = $this->createMock(\DDTrace\Contracts\Tracer::class);
-        $tracer->method('getActiveSpan')->willThrowException(new \Error('tracer down'));
+        $tracer->expects($this->once())->method('getActiveSpan')->willThrowException(new \Error('tracer down'));
         \DDTrace\GlobalTracer::set($tracer);
 
         BuffLog::error('boom', ['k' => 'v']);
@@ -48,10 +48,10 @@ class BuffLogTest extends TestCase
     public function testLogsWhenASpanIsActive(): void
     {
         $span = $this->createMock(\DDTrace\Contracts\Span::class);
-        $span->method('getTraceId')->willReturn('123');
+        $span->expects($this->once())->method('getTraceId')->willReturn('123');
         $span->method('getSpanId')->willReturn('456');
         $tracer = $this->createMock(\DDTrace\Contracts\Tracer::class);
-        $tracer->method('getActiveSpan')->willReturn($span);
+        $tracer->expects($this->once())->method('getActiveSpan')->willReturn($span);
         \DDTrace\GlobalTracer::set($tracer);
 
         BuffLog::error('boom', ['k' => 'v']);
